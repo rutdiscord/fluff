@@ -6,16 +6,27 @@ class SnippetsRepository:
     def __init__(self, db: Database):
         self.db = db
 
-    async def get_snippets(self, server_id: int) -> list[Snippet]:
-        """Gets a list of all the server snippets"""
+    async def get_snippets_count(self, server_id: int) -> int:
+        """Counts the server's snippets (aliases are not counted separately)"""
+        async with self.db.get_read_connection() as conn:
+            cursor = await conn.execute(
+                "SELECT COUNT(*) FROM snippets WHERE server_id = ?",
+                (str(server_id),)
+            )
+            row = await cursor.fetchone()
+            return row[0]
+
+    async def get_snippets_page(self, server_id: int, offset: int, limit: int) -> list[Snippet]:
+        """Gets a page of the servers snippets, ordered by name"""
         async with self.db.get_read_connection() as conn:
             cursor = await conn.execute(
                 "SELECT s.name, s.content, GROUP_CONCAT(sa.alias) AS aliases "
                 "FROM snippets s LEFT JOIN snippets_alias sa "
                 "ON s.id = sa.snippet_id "
                 "WHERE s.server_id = ? "
-                "GROUP BY s.id ORDER BY s.name",
-                (str(server_id),)
+                "GROUP BY s.id ORDER BY s.name "
+                "LIMIT ? OFFSET ?",
+                (str(server_id), limit, offset)
             )
             rows = await cursor.fetchall()
 
