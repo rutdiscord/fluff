@@ -9,7 +9,7 @@ from database.model.TempBannedUser import TempBannedUser
 from database.repository.tempban_repository import TempBanRepository
 from database.repository.user_metadata_repository import UserMetadataRepository
 from database.repository.whitelist_ping_repository import WhitelistPingRepository
-from converter.mention_or_id_converter import MentionOrIDUser, MentionOrIDMember
+from converter.user_converter import MentionIDOrUsernameUser, MentionIDOrUsernameMember
 from view.WhitelistTextPaginator import WhitelistTextPaginator
 
 """Whitelist Cog which allows users to add other users to their ping whitelist. This prevents any whitelisted users
@@ -24,7 +24,7 @@ class Whitelist(Cog):
     @commands.bot_has_permissions(embed_links=True)
     @commands.guild_only()
     @commands.group(invoke_without_command=True)
-    async def whitelist(self, ctx: commands.Context, user: Optional[MentionOrIDUser] = None):
+    async def whitelist(self, ctx: commands.Context, user: Optional[MentionIDOrUsernameUser] = None):
         """Display whitelisted users.
 
         Please note that whitelisting only applies if you have the whitelist ping role.
@@ -77,10 +77,10 @@ class Whitelist(Cog):
 
     @whitelist.command()
     @commands.guild_only()
-    async def add(self, ctx: commands.Context, members: commands.Greedy[MentionOrIDMember]):
+    async def add(self, ctx: commands.Context, members: commands.Greedy[MentionIDOrUsernameMember]):
         """Adds a list of members to the users whitelist."""
         if not members:
-            return await ctx.reply(content="Please include at least one valid user ID or user mention",
+            return await ctx.reply(content="Please include at least one valid user mention, user ID, or username",
                                    mention_author=False)
 
         user_ids_to_whitelist: list[tuple[int, str]] = list()
@@ -107,10 +107,10 @@ class Whitelist(Cog):
 
     @whitelist.command()
     @commands.guild_only()
-    async def remove(self, ctx: commands.Context, members: commands.Greedy[MentionOrIDUser]):
+    async def remove(self, ctx: commands.Context, members: commands.Greedy[MentionIDOrUsernameUser]):
         """Removes a list of members from the users whitelist."""
         if not members:
-            return await ctx.reply(content="Please include at least one valid user ID or user mention",
+            return await ctx.reply(content="Please include at least one valid user mention, user ID, or username",
                                    mention_author=False)
 
         user_ids_to_remove = [member.id for member in members]

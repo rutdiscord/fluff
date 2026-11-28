@@ -1,4 +1,3 @@
-import asyncio
 import sqlite3
 
 import discord
@@ -10,6 +9,7 @@ from database.model.Snippet import Snippet
 from database.repository.snippets_repository import SnippetsRepository
 from helpers.checks import isadmin
 from helpers.embeds import stock_embed
+from view.SnippetsPaginator import SnippetsPaginator
 
 class Snippets(Cog):
     """
@@ -32,20 +32,23 @@ class Snippets(Cog):
         - `name`
         The name of the snippet to post. Optional."""
         if not name:
-            snippets: list[Snippet] = []
+            view = SnippetsPaginator(
+                page_fetcher=self.snippets_repo.get_snippets_page,
+                count_fetcher=self.snippets_repo.get_snippets_count,
+                server_id=ctx.guild.id,
+                embed_builder=lambda page: self.create_page_embed(ctx, page),
+                author_id=ctx.author.id,
+            )
             try:
-                snippets: list[Snippet] = await self.snippets_repo.get_snippets(ctx.guild.id)
+                embed = await view.build_embed()
             except sqlite3.Error as err:
                 self.bot.log.error(f"Failed to fetch snippets for guild {ctx.guild.id}: {err}")
                 return await ctx.reply(content="Error fetching snippets", mention_author=False)
 
-            embed_list: list[Embed] = self.create_embed_list(ctx, snippets)
-            for embed in embed_list:
-                try:
-                    await ctx.reply(embed=embed, mention_author=False)
-                    await asyncio.sleep(0.5)
-                except Exception as err:
-                    self.bot.log.error(f"Failed to send snippets for guild {ctx.guild.id}: {str(err)}")
+            has_pages = view.max_page > 0
+            msg = await ctx.reply(embed=embed, view=view if has_pages else None, mention_author=False)
+            if has_pages:
+                view.message = msg
             return
         else:
             name = name.lower()
@@ -172,37 +175,17 @@ class Snippets(Cog):
 
         return await ctx.reply(f"Snippet `{snippet}` not found.", mention_author=False)
 
-    def create_embed_list(self, ctx: commands.Context, snippets: list[Snippet]) -> list[Embed]:
-        """Creates a list of discord embeds. Each embed should be returned as an individual message"""
-        embeds: list[Embed] = []
-
+    def create_page_embed(self, ctx: commands.Context, snippets: list[Snippet]) -> Embed:
+        """Creates the embed for a single page of snippets"""
         embed = self.create_embed_frame(ctx)
         if not snippets:
             embed.add_field(name="No Snippets", value="There are no snippets available in this server.", inline=True)
-            embeds.append(embed)
-            return embeds
+            return embed
 
-        current_embed_count: int = 0
         for snippet in snippets:
             self.add_embed_field(embed, snippet)
-            current_embed_count = current_embed_count + 1
 
-            if current_embed_count > 25 or len(embed) > 6000:
-                embed.remove_field(-1)
-                embeds.append(embed)
-                embed = self.create_embed_frame(ctx)
-                self.add_embed_field(embed, snippet)
-                current_embed_count = 1
-
-        embeds.append(embed)
-
-        page_number = 1
-        number_of_pages = len(embeds)
-        for embed in embeds:
-            embed.title = f"Available Snippets ({page_number}/{number_of_pages})"
-            page_number = page_number + 1
-
-        return embeds
+        return embed
 
     def create_embed_frame(self, ctx: commands.Context) -> Embed:
         """Creates a basic discord embed with title, color, and author information"""
